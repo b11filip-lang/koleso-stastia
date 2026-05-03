@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Koleso">
+<title>Koleso stastia</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    font-family: Arial, sans-serif;
+    background: #F5EEF8;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+    overscroll-behavior: none;
+  }
+
+  .page {
+    width: 100%;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px 16px 32px;
+  }
+
+  .card {
+    width: 100%;
+    max-width: 400px;
+    background: #fff;
+    border-radius: 28px;
+    padding: 28px 20px 24px;
+    box-shadow: 0 6px 40px rgba(0,0,0,0.12);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .wheel-title {
+    font-size: 26px;
+    font-weight: 900;
+    color: #1a1a1a;
+    text-align: center;
+    margin-bottom: 4px;
+    letter-spacing: -0.3px;
+  }
+
+  .wheel-hint {
+    font-size: 13px;
+    color: #999;
+    text-align: center;
+    margin-bottom: 20px;
+  }
+
+  .wheel-scene {
+    position: relative;
+  }
+
+  .pointer {
+    position: absolute;
+    top: -15px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10;
+    width: 0;
+    height: 0;
+    border-left: 13px solid transparent;
+    border-right: 13px solid transparent;
+    border-top: 28px solid #C0392B;
+    filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3));
+  }
+
+  #wheelCanvas {
+    display: block;
+    border-radius: 50%;
+    box-shadow: 0 6px 28px rgba(0,0,0,0.18);
+  }
+
+  .center-btn {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    background: #fff;
+    border: 2.5px solid #bbb;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.15);
+    z-index: 20;
+    outline: none;
+    -webkit-appearance: none;
+    touch-action: manipulation;
+  }
+  .center-btn:active { opacity: 0.75; }
+
+  .timer-bar-wrap {
+    width: 100%;
+    height: 5px;
+    background: #eee;
+    border-radius: 3px;
+    margin-top: 16px;
+    overflow: hidden;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  .timer-bar-wrap.visible { opacity: 1; }
+  .timer-bar {
+    height: 100%;
+    width: 100%;
+    background: #E91E8C;
+    border-radius: 3px;
+    transform-origin: left;
+    transition: background 0.5s;
+  }
+  .timer-bar.slowing { background: #C0392B; }
+
+  .reveal-area {
+    margin-top: 14px;
+    width: 100%;
+    min-height: 100px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .gift-card {
+    width: 100%;
+    border-radius: 18px;
+    padding: 16px 18px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    animation: slideUp 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  @keyframes slideUp {
+    0%   { transform: translateY(16px) scale(0.92); opacity: 0; }
+    100% { transform: translateY(0) scale(1); opacity: 1; }
+  }
+
+  .gift-icon   { font-size: 38px; flex-shrink: 0; line-height: 1; }
+  .gift-text   { flex: 1; }
+  .gift-sub    { font-size: 11px; font-weight: 700; letter-spacing: 1.1px; text-transform: uppercase; margin-bottom: 3px; opacity: 0.7; }
+  .gift-name   { font-size: 17px; font-weight: 800; line-height: 1.25; margin-bottom: 3px; }
+  .gift-desc   { font-size: 12px; opacity: 0.72; line-height: 1.4; }
+
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 18px;
+    border-radius: 20px;
+    font-size: 13px;
+    font-weight: 600;
+    background: #f9f0f6;
+    color: #999;
+    border: 1px solid #e8d5e8;
+  }
+  .status-pill.spinning { background: #fde8f4; color: #C2185B; border-color: #f48db8; }
+  .status-pill.slowing  { background: #fff3e0; color: #E65100; border-color: #ffb74d; }
+
+  .dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: currentColor;
+    display: inline-block;
+    animation: pulse 0.8s infinite alternate;
+  }
+  @keyframes pulse { from { opacity: 0.3; } to { opacity: 1; } }
+
+  .tap-btn {
+    margin-top: 16px;
+    width: 100%;
+    padding: 18px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #E91E8C 0%, #C2185B 100%);
+    color: #fff;
+    font-size: 17px;
+    font-weight: 800;
+    font-family: Arial, sans-serif;
+    border: none;
+    cursor: pointer;
+    letter-spacing: 0.5px;
+    -webkit-appearance: none;
+    touch-action: manipulation;
+    box-shadow: 0 4px 16px rgba(233,30,140,0.35);
+  }
+  .tap-btn:active   { opacity: 0.85; }
+  .tap-btn.spinning { background: linear-gradient(135deg, #C0392B 0%, #96281B 100%); box-shadow: 0 4px 16px rgba(192,57,43,0.35); }
+  .tap-btn.slowing  { background: linear-gradient(135deg, #E65100 0%, #BF360C 100%); box-shadow: none; }
+  .tap-btn:disabled { opacity: 0.6; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="card">
+    <h1 class="wheel-title">&#128149; Koleso stastia</h1>
+    <p class="wheel-hint">Tocit a zistit co ta caka!</p>
+
+    <div class="wheel-scene" id="wheelScene">
+      <div class="pointer"></div>
+      <canvas id="wheelCanvas"></canvas>
+      <button class="center-btn" id="centerBtn"></button>
+    </div>
+
+    <div class="timer-bar-wrap" id="timerBarWrap">
+      <div class="timer-bar" id="timerBar"></div>
+    </div>
+
+    <div class="reveal-area" id="revealArea">
+      <div class="status-pill">Caka na spustenie &#10024;</div>
+    </div>
+
+    <button class="tap-btn" id="tapBtn">&#9658; &nbsp; TOCIT</button>
+  </div>
+</div>
+
+<script>
+// Segment label is short text shown ON the wheel (kept very short for readability)
+// Full name + desc shown in result card below
+var segments = [
+  {
+    wheelText: "Chlad",
+    color: "#F48FB1",        // sladko ruzova
+    textColor: "#880E4F",
+    gift: {
+      icon: "&#10052;",
+      name: "Chladive pokusenie",
+      desc: "Osviezenie ktore nemozes odolat",
+      accent: "#FCE4EC",
+      text: "#880E4F"
+    }
+  },
+  {
+    wheelText: "Look",
+    color: "#FFD54F",        // zlata
+    textColor: "#212121",
+    gift: {
+      icon: "&#10024;",
+      name: "Tvoj novy look",
+      desc: "vyber si novy look pre seba",
+      accent: "#FFF9C4",
+      text: "#33291A"
+    }
+  },
+  {
+    wheelText: "Radost",
+    color: "#1565C0",        // kralovska modra
+    textColor: "#FFFFFF",
+    gift: {
+      icon: "&#127381;",
+      name: "Novinky",
+      desc: "aktualnosti po ruke",
+      accent: "#E3F2FD",
+      text: "#0D47A1"
+    }
+  },
+  {
+    wheelText: "Raj",
+    color: "#2E7D32",        // zelena
+    textColor: "#FFFFFF",
+    gift: {
+      icon: "&#127807;",
+      name: "Kusok raja",
+      desc: "Pre voniavy zahon — priroda vola",
+      accent: "#E8F5E9",
+      text: "#1B5E20"
+    }
+  },
+  {
+    wheelText: "Jazda",
+    color: "#29B6F6",        // letna modra
+    textColor: "#0D2B3E",
+    gift: {
+      icon: "&#128690;",
+      name: "Jazda za svobodou",
+      desc: "Vylet na bicykli — vietor vo vlasoch",
+      accent: "#E1F5FE",
+      text: "#01579B"
+    }
+  },
+  {
+    wheelText: "Zmrzlina",
+    color: "#C62828",        // odvazna cervena
+    textColor: "#FFFFFF",
+    gift: {
+      icon: "&#127846;",
+      name: "Sladke znamenie",
+      desc: "zmrzlina ako znak sladkosti",
+      accent: "#FFEBEE",
+      text: "#B71C1C"
+    }
+  }
+];
+
+var n   = segments.length;
+var TAU = 2 * Math.PI;
+
+// ── Sizing ───────────────────────────────────────────────────
+var dpr    = window.devicePixelRatio || 1;
+var SIZE   = Math.min(window.innerWidth - 40, 340);
+var REAL   = Math.round(SIZE * dpr);
+
+var scene = document.getElementById('wheelScene');
+scene.style.width  = SIZE + 'px';
+scene.style.height = SIZE + 'px';
+
+var canvas = document.getElementById('wheelCanvas');
+canvas.width        = REAL;
+canvas.height       = REAL;
+canvas.style.width  = SIZE + 'px';
+canvas.style.height = SIZE + 'px';
+
+var ctx = canvas.getContext('2d');
+ctx.scale(dpr, dpr);
+
+var r  = SIZE / 2 - 4;
+var cx = SIZE / 2;
+var cy = SIZE / 2;
+
+var btnCSS = Math.round(SIZE * 0.16);
+var cb = document.getElementById('centerBtn');
+cb.style.width    = btnCSS + 'px';
+cb.style.height   = btnCSS + 'px';
+cb.style.fontSize = Math.round(btnCSS * 0.40) + 'px';
+cb.innerHTML      = '&#9658;';
+
+document.getElementById('timerBarWrap').style.width = SIZE + 'px';
+
+// ── State ────────────────────────────────────────────────────
+var angle = 0, speed = 0, rafId = null;
+var phase = 'idle';
+var startTime = null, slowStart = null;
+var SPIN_DURATION  = 7000;
+var TOTAL_DURATION = 12000;
+var MAX_SPEED      = 0.22;
+
+// ── Audio ────────────────────────────────────────────────────
+var audioCtx = null;
+function initAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+function playTick(vol) {
+  if (!audioCtx) return;
+  try {
+    var ac  = audioCtx;
+    var len = Math.floor(ac.sampleRate * 0.04);
+    var buf = ac.createBuffer(1, len, ac.sampleRate);
+    var d   = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) {
+      d[i] = (Math.random()*2-1) * Math.exp(-(i/ac.sampleRate)*180) * vol;
+    }
+    var src = ac.createBufferSource(), gain = ac.createGain(), hp = ac.createBiquadFilter();
+    hp.type = 'highpass'; hp.frequency.value = 800;
+    src.buffer = buf; src.connect(hp); hp.connect(gain);
+    gain.gain.value = Math.min(vol, 1); gain.connect(ac.destination);
+    src.start();
+  } catch(e) {}
+}
+
+function playVictory() {
+  if (!audioCtx) return;
+  try {
+    var ac = audioCtx;
+    [523,659,784,1047].forEach(function(freq, idx) {
+      var osc = ac.createOscillator(), g = ac.createGain();
+      osc.type = 'sine'; osc.frequency.value = freq;
+      g.gain.setValueAtTime(0, ac.currentTime + idx*0.12);
+      g.gain.linearRampToValueAtTime(0.18, ac.currentTime + idx*0.12 + 0.04);
+      g.gain.linearRampToValueAtTime(0,    ac.currentTime + idx*0.12 + 0.22);
+      osc.connect(g); g.connect(ac.destination);
+      osc.start(ac.currentTime + idx*0.12);
+      osc.stop(ac.currentTime  + idx*0.12 + 0.25);
+    });
+  } catch(e) {}
+}
+
+// ── Ticks ────────────────────────────────────────────────────
+var lastTickAngle = 0;
+function checkTicks() {
+  var step  = TAU / n;
+  var delta = angle - lastTickAngle;
+  if (delta >= step) {
+    lastTickAngle += Math.floor(delta / step) * step;
+    playTick(Math.min(1, speed / MAX_SPEED * 1.5));
+  }
+}
+
+// ── Draw ─────────────────────────────────────────────────────
+function wrapText(context, text, maxWidth) {
+  // Split long words if needed — for short labels this usually just returns as-is
+  var words = text.split(' ');
+  var lines = [];
+  var line  = '';
+  for (var i = 0; i < words.length; i++) {
+    var test = line ? line + ' ' + words[i] : words[i];
+    if (context.measureText(test).width > maxWidth && line) {
+      lines.push(line);
+      line = words[i];
+    } else {
+      line = test;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function drawWheel(a) {
+  ctx.clearRect(0, 0, SIZE, SIZE);
+  var step     = TAU / n;
+  var fontSize = Math.round(SIZE * 0.048);
+  var maxLabelW = r * 0.52;
+
+  for (var i = 0; i < n; i++) {
+    var s = a + i * step, e = s + step;
+
+    // Slice fill
+    ctx.beginPath(); ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, r, s, e); ctx.closePath();
+    ctx.fillStyle = segments[i].color; ctx.fill();
+
+    // Divider
+    ctx.save();
+    ctx.beginPath(); ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, r, s, e); ctx.closePath(); ctx.clip();
+    ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.restore();
+
+    // Label — rotated, right-aligned along radius
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(s + step / 2);
+    ctx.textAlign    = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.font         = 'bold ' + fontSize + 'px Arial, sans-serif';
+    ctx.fillStyle    = segments[i].textColor;
+    ctx.shadowColor  = 'rgba(0,0,0,0.25)';
+    ctx.shadowBlur   = 3;
+
+    var lines   = wrapText(ctx, segments[i].wheelText, maxLabelW);
+    var lineH   = fontSize * 1.2;
+    var totalH  = lines.length * lineH;
+    var startY  = -(totalH / 2) + lineH / 2;
+    var labelX  = r - Math.round(SIZE * 0.04);
+
+    for (var li = 0; li < lines.length; li++) {
+      ctx.fillText(lines[li], labelX, startY + li * lineH);
+    }
+    ctx.restore();
+  }
+
+  // Outer ring
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU);
+  ctx.strokeStyle = 'rgba(255,255,255,0.30)'; ctx.lineWidth = 3; ctx.stroke();
+
+  // Gloss
+  var g = ctx.createRadialGradient(cx - SIZE*0.13, cy - SIZE*0.13, 0, cx, cy, r);
+  g.addColorStop(0, 'rgba(255,255,255,0.12)');
+  g.addColorStop(1, 'rgba(0,0,0,0.10)');
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU);
+  ctx.fillStyle = g; ctx.fill();
+}
+
+// ── Timer bar ────────────────────────────────────────────────
+function updateBar(elapsed) {
+  var bar  = document.getElementById('timerBar');
+  var wrap = document.getElementById('timerBarWrap');
+  wrap.classList.add('visible');
+  bar.style.transform = 'scaleX(' + Math.max(0, 1 - elapsed / TOTAL_DURATION) + ')';
+  if (elapsed >= SPIN_DURATION) bar.classList.add('slowing');
+}
+
+// ── UI ───────────────────────────────────────────────────────
+function setStatus(html, cls) {
+  document.getElementById('revealArea').innerHTML =
+    '<div class="status-pill ' + (cls||'') + '">' + html + '</div>';
+}
+
+function showResult(seg) {
+  var g = seg.gift;
+  document.getElementById('revealArea').innerHTML =
+    '<div class="gift-card" style="background:' + g.accent + ';border:2px solid ' + g.text + '20;">' +
+      '<div class="gift-icon">' + g.icon + '</div>' +
+      '<div class="gift-text">' +
+        '<div class="gift-sub"  style="color:' + g.text + '">Tvoja vyhra</div>' +
+        '<div class="gift-name" style="color:' + g.text + '">' + g.name + '</div>' +
+        '<div class="gift-desc" style="color:' + g.text + '">' + g.desc + '</div>' +
+      '</div></div>';
+}
+
+function getSegment() {
+  var step = TAU / n;
+  var a    = ((-Math.PI/2 - angle) % TAU + TAU) % TAU;
+  return segments[Math.floor(a / step) % n];
+}
+
+function updateTapBtn() {
+  var btn = document.getElementById('tapBtn');
+  if (phase === 'spinning') {
+    btn.innerHTML = '&#9632; &nbsp; ZASTAVIT'; btn.className = 'tap-btn spinning'; btn.disabled = false;
+  } else if (phase === 'slowing') {
+    btn.innerHTML = 'Spomaluje...'; btn.className = 'tap-btn slowing'; btn.disabled = true;
+  } else {
+    btn.innerHTML = '&#9658; &nbsp; TOCIT'; btn.className = 'tap-btn'; btn.disabled = false;
+  }
+}
+
+// ── Loop ─────────────────────────────────────────────────────
+function loop(ts) {
+  if (!startTime) startTime = ts;
+  var elapsed = ts - startTime;
+
+  if (phase === 'spinning') {
+    if (elapsed >= SPIN_DURATION) {
+      phase = 'slowing'; slowStart = ts;
+      setStatus('<span class="dot"></span> Spomaluje...', 'slowing');
+      document.getElementById('timerBar').classList.add('slowing');
+      updateTapBtn();
+    } else { speed = MAX_SPEED; }
+  }
+
+  if (phase === 'slowing') {
+    var t = Math.min((ts - slowStart) / (TOTAL_DURATION - SPIN_DURATION), 1);
+    speed = MAX_SPEED * (1-t)*(1-t)*(1-t);
+    if (t >= 1) { speed = 0; phase = 'done'; }
+  }
+
+  angle += speed;
+  checkTicks();
+  drawWheel(angle);
+  updateBar(elapsed);
+
+  if (phase !== 'done') {
+    rafId = requestAnimationFrame(loop);
+  } else {
+    rafId = null;
+    document.getElementById('timerBarWrap').classList.remove('visible');
+    cb.innerHTML = '&#9658;';
+    updateTapBtn();
+    showResult(getSegment());
+    playVictory();
+  }
+}
+
+function startSpin() {
+  initAudio();
+  if (phase === 'spinning' || phase === 'slowing') return;
+  phase = 'spinning'; startTime = null; slowStart = null;
+  speed = MAX_SPEED; lastTickAngle = angle;
+  cb.innerHTML = '&#9632;';
+  document.getElementById('timerBar').classList.remove('slowing');
+  setStatus('<span class="dot"></span> Toci sa...', 'spinning');
+  updateTapBtn();
+  if (rafId) cancelAnimationFrame(rafId);
+  rafId = requestAnimationFrame(loop);
+}
+
+cb.addEventListener('click', startSpin);
+document.getElementById('tapBtn').addEventListener('click', startSpin);
+document.addEventListener('keydown', function(e) {
+  if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); startSpin(); }
+});
+
+drawWheel(angle);
+</script>
+</body>
+</html>
